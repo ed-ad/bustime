@@ -53,6 +53,7 @@ class Display:
         self.selected = {"mode": "auto", "brightness": "auto"}
         self.light = Steady()
         self.values, self.tasks = {}, []
+        self.showing = set()  # widget types on the display now
 
     def start(self):
         run = self.hass.async_create_background_task
@@ -74,6 +75,9 @@ class Display:
     async def _poll(self, name, feed):
         every = feed.get("every", 60)
         while True:
+            if feed.get("only_with") and feed["only_with"] not in self.showing:
+                await asyncio.sleep(1)
+                continue
             try:
                 value = await self._fetch(feed)
                 self.values[name] = (time.monotonic() + feed.get("max_age", every * 5), value)
@@ -113,6 +117,7 @@ class Display:
             try:
                 now = datetime.now(sources.LONDON)
                 mode = self.config["modes"][self._mode(now)]
+                self.showing = {w["type"] for w in mode["widgets"]} if mode["brightness"] else set()
                 data = self._data()
                 brightness = self._brightness(mode, data)
                 if time.monotonic() >= next_check:

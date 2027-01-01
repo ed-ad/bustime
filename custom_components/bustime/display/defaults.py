@@ -51,7 +51,8 @@ def build(options, latitude, longitude):
             settings["bus", stop] = {"label": options["bus_line"], "walk": int(options.get("bus_walk", 0)),
                                      "heading": options.get(f"bus_heading_{stop}", "")}
     if all(options.get(k) for k in TRAIN_KEYS):
-        feeds["trains"] = {"source": "realtime_trains", "every": 120, "token": options["rtt_token"],
+        feeds["trains"] = {"source": "realtime_trains", "every": 60, "only_with": "trains",
+                           "token": options["rtt_token"],
                            "from": options["train_from"], "to": options["train_to"],
                            "operators": options.get("train_operators")}
         settings["trains", None] = {"label": options.get("train_label", ""),

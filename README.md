@@ -138,7 +138,8 @@ Times can be ISO 8601, Unix timestamps or `HH:MM`.
 
 ### Trains
 
-- Times update every two minutes. That uses about 720 of the 1,000 requests a day the free API allows, plus a few to renew access, so don't share the token with another app.
+- Times update every minute while trains are on the display, and not at all otherwise. When trains first appear, `--` may show for a moment while they load.
+- The free API allows 100 requests an hour and 1,000 a day. The default morning mode uses about 165 on a weekday, plus a few to renew access. Showing trains for more than about 15 hours a day would reach the limit.
 - Late trains stay listed until they leave, for up to an hour after their scheduled time.
 - Cancellations are for your departure station. If a train runs but will skip your destination, it may still be listed.
 
