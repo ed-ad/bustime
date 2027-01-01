@@ -7,6 +7,7 @@ MODES = {
         {"type": "weather", "x": 64, "y": 2},
         {"type": "rain", "x": 64, "y": 23},
         {"type": "clothes", "x": 64, "y": 47},
+        {"type": "water", "x": 112, "y": 47},
         {"type": "bus", "x": 128, "stop": 1},
         {"type": "trains", "x": 192},
         {"type": "status", "x": 128, "y": 45}]},
@@ -15,21 +16,25 @@ MODES = {
         {"type": "weather", "x": 64, "y": 2},
         {"type": "rain", "x": 64, "y": 23},
         {"type": "clothes", "x": 64, "y": 47},
+        {"type": "water", "x": 112, "y": 47},
         {"type": "bus", "x": 128, "stop": 1},
         {"type": "bus", "x": 192, "stop": 2},
         {"type": "status", "x": 128, "y": 45}]},
     "night": {"brightness": 10, "widgets": [
         {"type": "clock", "x": 0, "color": [255, 40, 0]},
         {"type": "weather", "x": 64, "y": 8, "heading": "NOW", "high_low": False},
+        {"type": "water", "x": 65, "y": 45},
         {"type": "tomorrow", "x": 128, "y": 8}]},
     "off": {"brightness": 0},
 }
 AWAY_RULE = {"entity": "zone.home", "state": "0", "mode": "off"}
 RULES = [
-    {"from": "21:30", "to": "06:15", "mode": "night"},
-    {"days": ["mon", "tue", "wed", "thu", "fri"], "from": "06:15", "to": "09:15", "mode": "morning"},
+    {"from": "20:00", "to": "06:15", "mode": "night"},
+    {"days": ["mon", "tue", "wed", "thu", "fri"], "from": "06:15", "to": "09:00", "mode": "morning"},
     {"mode": "day"},
 ]
+# Brightness for each light level, and the light sensor readings that separate them.
+LEVELS = {"min": 10, "medium": 90, "full": 255, "dark_below": 10, "bright_above": 20}
 
 
 def build(options, latitude, longitude):
@@ -51,12 +56,16 @@ def build(options, latitude, longitude):
     if options.get("status_lines"):
         feeds["status"] = {"source": "tfl_status", "every": 120, "lines": options["status_lines"]}
         settings["status", None] = {"lines": options["status_lines"]}
+    for name in ("water", "light"):
+        if options.get(f"{name}_sensor"):
+            feeds[name] = {"source": "number", "entity": options[f"{name}_sensor"]}
     feeds.update(options.get("feeds") or {})
 
     def fill(widget):
         kind = widget.get("type")
         stop = widget.get("stop", 1) if kind == "bus" else None
-        needs = {"bus": f"buses_{stop}", "trains": "trains", "status": "status"}.get(kind)
+        needs = {"bus": f"buses_{stop}", "trains": "trains", "status": "status",
+                 "water": "water"}.get(kind)
         if needs and needs not in feeds:
             return None  # not set up, so leave the space empty
         return {**settings.get((kind, stop), {}), **widget}
@@ -64,4 +73,4 @@ def build(options, latitude, longitude):
     modes = {name: {**mode, "widgets": [f for w in mode.get("widgets", []) if (f := fill(w))]}
              for name, mode in (options.get("modes") or MODES).items()}
     return {"wled": {"host": options["host"]}, "feeds": feeds, "modes": modes,
-            "rules": options.get("rules") or RULES}
+            "rules": options.get("rules") or RULES, "levels": options.get("levels") or LEVELS}

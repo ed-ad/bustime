@@ -11,8 +11,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
 
 from .display import sources
-from .display.defaults import build
-from .display.modes import choose
+from .display.defaults import RULES, build
+from .display.modes import Steady, choose, light_level
 from .display.render import render
 from .display.wled import Wled
 
@@ -29,6 +29,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """1.2 changed the default times. Rules are saved at setup, so update any left unedited."""
+    if entry.version == 1 and entry.minor_version < 2:
+        night, morning, _ = RULES
+        options = dict(entry.options)
+        if "rules" in options:
+            options["rules"] = [night if r == {**night, "from": "21:30"}
+                                else morning if r == {**morning, "to": "09:15"} else r
+                                for r in options["rules"]]
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+    return entry.version == 1
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, [Platform.SELECT])
 
@@ -37,7 +50,8 @@ class Display:
     def __init__(self, hass, config):
         self.hass, self.config = hass, config
         self.wled = Wled(config["wled"]["host"])
-        self.selected = "auto"
+        self.selected = {"mode": "auto", "brightness": "auto"}
+        self.light = Steady()
         self.values, self.tasks = {}, []
 
     def start(self):
@@ -74,15 +88,23 @@ class Display:
             if feed["source"] in sources.ENTITY:
                 state = self.hass.states.get(feed["entity"])
                 if state and state.state != "unavailable":
-                    data[name] = sources.ENTITY[feed["source"]](feed, state.attributes)
+                    data[name] = sources.ENTITY[feed["source"]](feed, state.state, state.attributes)
         return data
 
     def _mode(self, now):
-        if self.selected in self.config["modes"]:
-            return self.selected
+        if self.selected["mode"] in self.config["modes"]:
+            return self.selected["mode"]
         states = {s.entity_id: s.state for r in self.config["rules"]
                   if "entity" in r and (s := self.hass.states.get(r["entity"]))}
         return choose(self.config, now, states)
+
+    def _brightness(self, mode, data):
+        """The light level sets the brightness, unless the mode is off or there is no reading."""
+        levels = self.config["levels"]
+        level = self.light.update(light_level(data.get("light"), levels), time.monotonic())
+        if self.selected["brightness"] != "auto":
+            level = self.selected["brightness"]
+        return levels[level] if level and mode["brightness"] else mode["brightness"]
 
     async def _draw(self):
         run = self.hass.async_add_executor_job
@@ -90,19 +112,20 @@ class Display:
         while True:
             try:
                 now = datetime.now(sources.LONDON)
-                name = self._mode(now)
-                mode = self.config["modes"][name]
+                mode = self.config["modes"][self._mode(now)]
+                data = self._data()
+                brightness = self._brightness(mode, data)
                 if time.monotonic() >= next_check:
                     up = await run(self.wled.uptime)
                     next_check = time.monotonic() + 60
                     if up < uptime:
                         applied = None  # WLED restarted, so its brightness was reset
                     uptime = up
-                if applied != name:
-                    await run(self.wled.brightness, mode["brightness"])
-                    applied = name
-                if mode["brightness"]:
-                    await run(self.wled.frame, await run(render, mode, now, self._data()))
+                if applied != brightness:
+                    await run(self.wled.brightness, brightness)
+                    applied = brightness
+                if brightness:
+                    await run(self.wled.frame, await run(render, mode, now, data))
                 failing = False
             except Exception as e:  # keep the clock running whatever goes wrong
                 if not failing:

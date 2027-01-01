@@ -27,7 +27,7 @@ def clock(d, x, y, now, data, color=WHITE, date=True):
     color = tuple(color)
     for dx, ch in zip((2, 16, 36, 50), now.strftime("%H%M")):
         big_digit(d, x + dx, y + 8, ch, color)
-    for dy in (16, 26):
+    for dy in (16, 26) if now.second % 2 == 0 else ():  # blinks to show the display is live
         d.rectangle((x + 31, y + dy, x + 32, y + dy + 2), fill=color)
     if date:
         s = f"{now:%a} {now.day} {now:%b}"
@@ -96,6 +96,18 @@ def clothing(w, now, hours=11):
 def clothes(d, x, y, now, data, hours=11):
     for i, name in enumerate(clothing(data["weather"], now, hours) if data.get("weather") else []):
         icon(d, x + 1 + i * 16, y, name)
+
+
+@widget
+def water(d, x, y, now, data):
+    """16 pixels wide: a drop above the hot water temperature. It covers the fourth clothes icon."""
+    temp = data.get("water")
+    color = DIM if temp is None else RED if temp > 58 else BLUE if temp < 50 else AMBER
+    d.rectangle((x, y, x + 15, y + 15), fill=(0, 0, 0))
+    for dy, half in enumerate((0, 1, 2, 3, 3, 2, 1)):
+        d.line((x + 7 - half, y + dy, x + 7 + half, y + dy), fill=color)
+    s = "--" if temp is None else str(math.floor(temp))
+    text(d, x + 8 - math.ceil(width(s) / 2), y + 8, s, color)
 
 
 @widget

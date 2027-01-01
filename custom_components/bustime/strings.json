@@ -15,7 +15,9 @@
           "train_label": "Train heading",
           "train_walk": "Walk to the station",
           "train_terminus": "Only trains ending at",
-          "status_lines": "Line statuses"
+          "status_lines": "Line statuses",
+          "water_sensor": "Hot water sensor",
+          "light_sensor": "Light sensor"
         },
         "data_description": {
           "host": "IP address or hostname of the panel running WLED.",
@@ -29,7 +31,9 @@
           "train_label": "Up to 10 characters, shown above the trains.",
           "train_walk": "Trains leaving sooner than this are hidden.",
           "train_terminus": "Optional. Final destinations to show; leave empty for all.",
-          "status_lines": "Up to three fit."
+          "status_lines": "Up to three fit.",
+          "water_sensor": "Optional. The hot water temperature in °C, shown beside the clothes.",
+          "light_sensor": "Optional. Sets the brightness automatically from the light in the room."
         }
       }
     },
@@ -48,12 +52,12 @@
     "step": {
       "init": {
         "menu_options": {
-          "settings": "Panel, buses and trains",
+          "settings": "Panel, travel and sensors",
           "layout": "Modes and layout"
         }
       },
       "settings": {
-        "title": "Panel, buses and trains",
+        "title": "Panel, travel and sensors",
         "data": {
           "host": "Panel address",
           "bus_line": "Bus route",
@@ -66,7 +70,9 @@
           "train_label": "Train heading",
           "train_walk": "Walk to the station",
           "train_terminus": "Only trains ending at",
-          "status_lines": "Line statuses"
+          "status_lines": "Line statuses",
+          "water_sensor": "Hot water sensor",
+          "light_sensor": "Light sensor"
         },
         "data_description": {
           "host": "IP address or hostname of the panel running WLED.",
@@ -80,7 +86,9 @@
           "train_label": "Up to 10 characters, shown above the trains.",
           "train_walk": "Trains leaving sooner than this are hidden.",
           "train_terminus": "Optional. Final destinations to show; leave empty for all.",
-          "status_lines": "Up to three fit."
+          "status_lines": "Up to three fit.",
+          "water_sensor": "Optional. The hot water temperature in °C, shown beside the clothes.",
+          "light_sensor": "Optional. Sets the brightness automatically from the light in the room."
         }
       },
       "layout": {
@@ -89,11 +97,13 @@
         "data": {
           "modes": "Modes",
           "rules": "Automatic rules",
+          "levels": "Brightness levels",
           "feeds": "Extra data feeds"
         },
         "data_description": {
-          "modes": "Brightness is 0 to 255, and 0 turns the display off.",
+          "modes": "Brightness is 0 to 255, and 0 turns the display off. The light sensor and the brightness selector override other values.",
           "rules": "The first match wins. The last rule is the fallback.",
+          "levels": "Used with the light sensor and the brightness selector. dark_below and bright_above are sensor readings.",
           "feeds": "Optional. Replaces a built-in feed; see the documentation."
         }
       }

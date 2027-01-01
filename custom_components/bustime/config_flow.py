@@ -6,13 +6,14 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector as sel
 
 from .const import DOMAIN
-from .display.defaults import AWAY_RULE, MODES, RULES, build
+from .display.defaults import AWAY_RULE, LEVELS, MODES, RULES, build
 from .display.modes import validate
 from .display.render import LINES, SIZE
 from .display.sources import request_json
 
 MINUTES = sel.NumberSelector(sel.NumberSelectorConfig(
     min=0, max=90, mode=sel.NumberSelectorMode.BOX, unit_of_measurement="min"))
+SENSOR = sel.EntitySelector(sel.EntitySelectorConfig(domain="sensor"))
 SETTINGS = vol.Schema({
     vol.Required("host"): str,
     vol.Optional("bus_line"): str,
@@ -21,17 +22,20 @@ SETTINGS = vol.Schema({
     vol.Optional("bus_stop_2"): str,
     vol.Optional("bus_heading_2"): str,
     vol.Optional("bus_walk", default=1): MINUTES,
-    vol.Optional("train_sensor"): sel.EntitySelector(sel.EntitySelectorConfig(domain="sensor")),
+    vol.Optional("train_sensor"): SENSOR,
     vol.Optional("train_label"): str,
     vol.Optional("train_walk", default=15): MINUTES,
     vol.Optional("train_terminus"): sel.TextSelector(sel.TextSelectorConfig(multiple=True)),
     vol.Optional("status_lines"): sel.SelectSelector(sel.SelectSelectorConfig(
         multiple=True, mode=sel.SelectSelectorMode.DROPDOWN,
         options=[sel.SelectOptionDict(value=x, label=x.replace("-", " & ").title()) for x in LINES])),
+    vol.Optional("water_sensor"): SENSOR,
+    vol.Optional("light_sensor"): SENSOR,
 })
 LAYOUT = vol.Schema({
     vol.Required("modes"): sel.ObjectSelector(),
     vol.Required("rules"): sel.ObjectSelector(),
+    vol.Required("levels"): sel.ObjectSelector(),
     vol.Optional("feeds"): sel.ObjectSelector(),
 })
 
@@ -66,6 +70,8 @@ def default_rules(hass):
 
 
 class BustimeConfigFlow(ConfigFlow, domain=DOMAIN):
+    MINOR_VERSION = 2
+
     async def async_step_user(self, user_input=None):
         errors = {}
         if user_input is not None:
@@ -105,12 +111,13 @@ class BustimeOptionsFlow(OptionsFlowWithReload):
             options = self._save(LAYOUT, user_input)
             try:
                 validate(build(options, 0, 0))
-                if options["modes"] == MODES:
-                    del options["modes"]  # unchanged, so keep following the defaults
+                for key, default in (("modes", MODES), ("levels", LEVELS)):
+                    if options[key] == default:
+                        del options[key]  # unchanged, so keep following the defaults
                 return self.async_create_entry(data=options)
             except (ValueError, KeyError, TypeError, AttributeError, IndexError) as e:
                 errors, problem = {"base": "invalid_layout"}, f"{type(e).__name__}: {e}"
         return self.async_show_form(
             step_id="layout", errors=errors, description_placeholders={"problem": problem},
             data_schema=self.add_suggested_values_to_schema(
-                LAYOUT, user_input or {"modes": MODES, **self.config_entry.options}))
+                LAYOUT, user_input or {"modes": MODES, "levels": LEVELS, **self.config_entry.options}))

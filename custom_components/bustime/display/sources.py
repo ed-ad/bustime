@@ -1,5 +1,6 @@
 """Fetches feeds and converts each to the shape the widgets expect."""
 import json
+import math
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
@@ -76,7 +77,16 @@ def open_meteo(cfg):
                       for i, t in enumerate(h["time"])]}
 
 
-def national_rail(cfg, attributes):
+def number(cfg, state, attributes):
+    """Reads any numeric sensor."""
+    try:
+        value = float(state)
+    except ValueError:  # "unknown"
+        return None
+    return value if math.isfinite(value) else None
+
+
+def national_rail(cfg, state, attributes):
     """Reads a sensor from github.com/jfparis/homeassistant_nationalrail."""
     out = []
     for t in attributes.get("trains") or []:
@@ -100,4 +110,4 @@ def normalise(value):
 
 
 REMOTE = {f.__name__: f for f in (tfl_arrivals, tfl_status, open_meteo)}
-ENTITY = {f.__name__: f for f in (national_rail,)}
+ENTITY = {f.__name__: f for f in (national_rail, number)}
