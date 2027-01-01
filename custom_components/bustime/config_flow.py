@@ -1,4 +1,6 @@
 """Setup form, and the options for settings and layout."""
+from urllib.error import HTTPError
+
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigFlow, OptionsFlowWithReload
@@ -6,10 +8,10 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector as sel
 
 from .const import DOMAIN
-from .display.defaults import AWAY_RULE, LEVELS, MODES, RULES, build
+from .display.defaults import AWAY_RULE, LEVELS, MODES, RULES, TRAIN_KEYS, build
 from .display.modes import validate
 from .display.render import LINES, SIZE
-from .display.sources import request_json
+from .display.sources import request_json, rtt_services, run_by
 
 MINUTES = sel.NumberSelector(sel.NumberSelectorConfig(
     min=0, max=90, mode=sel.NumberSelectorMode.BOX, unit_of_measurement="min"))
@@ -22,10 +24,12 @@ SETTINGS = vol.Schema({
     vol.Optional("bus_stop_2"): str,
     vol.Optional("bus_heading_2"): str,
     vol.Optional("bus_walk", default=1): MINUTES,
-    vol.Optional("train_sensor"): SENSOR,
+    vol.Optional("rtt_token"): sel.TextSelector(sel.TextSelectorConfig(type=sel.TextSelectorType.PASSWORD)),
+    vol.Optional("train_from"): str,
+    vol.Optional("train_to"): str,
+    vol.Optional("train_operators"): sel.TextSelector(sel.TextSelectorConfig(multiple=True)),
     vol.Optional("train_label"): str,
     vol.Optional("train_walk", default=15): MINUTES,
-    vol.Optional("train_terminus"): sel.TextSelector(sel.TextSelectorConfig(multiple=True)),
     vol.Optional("status_lines"): sel.SelectSelector(sel.SelectSelectorConfig(
         multiple=True, mode=sel.SelectSelectorMode.DROPDOWN,
         options=[sel.SelectOptionDict(value=x, label=x.replace("-", " & ").title()) for x in LINES])),
@@ -41,7 +45,7 @@ LAYOUT = vol.Schema({
 
 
 async def check_settings(hass, data):
-    """Returns form errors, after contacting the panel and TfL."""
+    """Returns form errors, after contacting the panel, TfL and Realtime Trains."""
     run = hass.async_add_executor_job
     try:
         info = await run(request_json, f"http://{data['host']}/json/info")
@@ -60,6 +64,23 @@ async def check_settings(hass, data):
             return {key: "unknown_stop"}
         if data["bus_line"].lower() not in {r["lineId"] for r in lines}:
             return {key: "not_at_stop"}
+    return await run(check_trains, data)
+
+
+def check_trains(data):
+    missing = [k for k in TRAIN_KEYS if not data.get(k)]
+    if missing:
+        return {missing[0]: "train_details_needed"} if len(missing) < 3 else {}
+    try:
+        services = rtt_services({"token": data["rtt_token"], "from": data["train_from"], "to": data["train_to"]})
+    except HTTPError as e:
+        if e.code in (401, 403):
+            return {"rtt_token": "bad_token"}
+        return {"train_from": "unknown_station"} if e.code in (400, 404) else {"rtt_token": "no_trains_service"}
+    except (OSError, ValueError, KeyError):
+        return {"rtt_token": "no_trains_service"}
+    if services and not any(run_by(s, data.get("train_operators")) for s in services):
+        return {"train_operators": "unknown_operator"}
     return {}
 
 
@@ -70,7 +91,7 @@ def default_rules(hass):
 
 
 class BustimeConfigFlow(ConfigFlow, domain=DOMAIN):
-    MINOR_VERSION = 2
+    MINOR_VERSION = 3
 
     async def async_step_user(self, user_input=None):
         errors = {}

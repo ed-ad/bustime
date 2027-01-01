@@ -1,6 +1,8 @@
 """Fetches feeds and converts each to the shape the widgets expect."""
 import json
 import math
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
@@ -9,10 +11,10 @@ from zoneinfo import ZoneInfo
 LONDON = ZoneInfo("Europe/London")
 
 
-def request(url, body=None, timeout=10):
+def request(url, body=None, timeout=10, headers=None):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data, {"Content-Type": "application/json",
-                                             "User-Agent": "led-dashboard"})
+                                             "User-Agent": "led-dashboard", **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode()
 
@@ -86,21 +88,65 @@ def number(cfg, state, attributes):
     return value if math.isfinite(value) else None
 
 
-def national_rail(cfg, state, attributes):
-    """Reads a sensor from github.com/jfparis/homeassistant_nationalrail."""
+RTT = "https://data.rtt.io"
+_access = {}  # the token from the form -> (access token, expiry)
+
+
+def _rtt(path, token):
+    return json.loads(request(RTT + path, headers={"Authorization": f"Bearer {token}"}) or "{}")
+
+
+def _rtt_access(token):
+    """Swaps a refresh token for a short-lived access token, and keeps it until it expires."""
+    access, expires = _access.get(token, (None, 0))
+    if time.time() > expires - 60:
+        try:
+            r = _rtt("/api/get_access_token", token)
+            access, expires = r["token"], parse_time(r["validUntil"]).timestamp()
+        except urllib.error.HTTPError as e:
+            if e.code not in (400, 401, 403):
+                raise
+            access, expires = token, time.time() + 3600  # it may already be an access token
+        _access[token] = access, expires
+    return access
+
+
+def rtt_services(cfg):
+    """Passenger trains between two stations, from an hour ago so that late ones are included."""
+    start = datetime.now(LONDON).replace(microsecond=0) - timedelta(hours=1)
+    query = urllib.parse.urlencode({"code": f"gb-nr:{cfg['from'].upper()}", "filterTo": f"gb-nr:{cfg['to'].upper()}",
+                                    "timeFrom": start.isoformat(), "timeWindow": 240})
+    try:
+        r = _rtt("/rtt/location?" + query, _rtt_access(cfg["token"]))
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            _access.pop(cfg["token"], None)
+        raise
+    return [s for s in r.get("services") or []
+            if s["scheduleMetadata"].get("inPassengerService", True)
+            and s["scheduleMetadata"].get("modeType", "TRAIN") == "TRAIN"]
+
+
+def run_by(service, operators):
+    """Matches an operator's name or code. No operators means any."""
+    operator = service["scheduleMetadata"].get("operator") or {}
+    return not operators or not {o.strip().lower() for o in operators}.isdisjoint(
+        str(operator.get(k)).lower() for k in ("name", "code"))
+
+
+def realtime_trains(cfg):
     out = []
-    for t in attributes.get("trains") or []:
-        if cfg.get("terminus") and t["terminus"] not in cfg["terminus"]:
+    for s in rtt_services(cfg):
+        times_here = s.get("temporalData") or {}
+        departure = times_here.get("departure") or {}
+        if not run_by(s, cfg.get("operators")) or not departure.get("scheduleAdvertised"):
             continue
-        scheduled, expected = parse_time(t["scheduled"]), t["expected"]
-        arrivals = [d["time_at_destination"] for d in t["destinations"]]
-        if "Cancelled" in (expected, *arrivals):
+        scheduled = parse_time(departure["scheduleAdvertised"])
+        if departure.get("isCancelled") or times_here.get("displayAs") in ("CANCELLED", "DIVERTED"):
             out.append({"at": scheduled, "status": "cancelled"})
-        elif expected == "Delayed":  # no estimate yet
-            out.append({"at": scheduled, "status": "delayed"})
-        else:
-            at = parse_time(expected)
-            out.append({"at": at, "status": "delayed" if at > scheduled else "on_time"})
+        elif not departure.get("realtimeActual"):  # not left yet
+            at = parse_time(departure.get("realtimeForecast") or departure["scheduleAdvertised"])
+            out.append({"at": at, "status": "delayed" if at - scheduled >= timedelta(minutes=1) else "on_time"})
     return times(out)
 
 
@@ -109,5 +155,5 @@ def normalise(value):
     return times(value) if isinstance(value, list) else value
 
 
-REMOTE = {f.__name__: f for f in (tfl_arrivals, tfl_status, open_meteo)}
-ENTITY = {f.__name__: f for f in (national_rail, number)}
+REMOTE = {f.__name__: f for f in (tfl_arrivals, tfl_status, open_meteo, realtime_trains)}
+ENTITY = {f.__name__: f for f in (number,)}

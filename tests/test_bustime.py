@@ -1,5 +1,7 @@
+import json
 import sys
 import unittest
+import urllib.error
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -53,6 +55,15 @@ class Drawing(unittest.TestCase):
         lit = [render(CONFIG["modes"]["day"], NOW.replace(second=s), {}).getpixel((31, 16)) != (0, 0, 0)
                for s in range(4)]
         self.assertEqual(lit, [True, False, True, False])
+
+    def test_bus_colors(self):
+        mode = {"widgets": [{"type": "bus", "walk": 1}]}
+        names = {getattr(render_module, n): n for n in ("DIM", "AMBER", "GREEN", "WHITE")}
+        got = []
+        for m in (0, 1, 3, 4, 5, 6, 12):
+            img = render(mode, NOW, {"buses_1": [{"at": NOW + timedelta(minutes=m)}]}).crop((0, 20, 64, 41))
+            got += [names[c] for _, c in img.getcolors() if c != (0, 0, 0)]
+        self.assertEqual(got, ["DIM", "AMBER", "AMBER", "GREEN", "GREEN", "WHITE", "WHITE"])
 
     def test_hot_water_colors(self):
         mode = {"widgets": [{"type": "water"}]}
@@ -128,19 +139,46 @@ class Data(unittest.TestCase):
     def test_number(self):
         self.assertEqual([sources.number({}, s, {}) for s in ("57.5", "unknown", "nan")], [57.5, None, None])
 
-    def test_national_rail(self):
-        def train(minute, expected, arrival=NOW, terminus="Brighton"):
-            return {"scheduled": NOW.replace(minute=minute), "expected": expected, "terminus": terminus,
-                    "destinations": [{"time_at_destination": arrival}]}
-        late = NOW.replace(minute=56)
-        rows = {"trains": [train(51, NOW.replace(minute=51)), train(52, late), train(53, "Delayed"),
-                           train(54, "Cancelled"), train(55, NOW.replace(minute=55), "Cancelled"),
-                           train(57, NOW.replace(minute=57), terminus="Caterham")]}
-        got = sources.national_rail({}, "", rows)
-        self.assertEqual([(t["at"].minute, t["status"]) for t in got],
-                         [(51, "on_time"), (53, "delayed"), (54, "cancelled"), (55, "cancelled"),
-                          (56, "delayed"), (57, "on_time")])
-        self.assertEqual(len(sources.national_rail({"terminus": ["Brighton"]}, "", rows)), 5)
+    def test_realtime_trains(self):
+        def train(scheduled, forecast=None, operator="Thameslink", display="CALL", passenger=True, **extra):
+            departure = {"scheduleAdvertised": f"2027-01-04T{scheduled}:00Z", **extra}
+            if forecast:
+                departure["realtimeForecast"] = f"2027-01-04T{forecast}Z"
+            return {"scheduleMetadata": {"operator": {"code": operator[:2], "name": operator},
+                                         "inPassengerService": passenger, "modeType": "TRAIN"},
+                    "temporalData": {"departure": departure, "displayAs": display}}
+        services = [train("07:40", "08:20:00"), train("07:45", realtimeActual="2027-01-04T07:46:00Z"),
+                    train("08:10", "08:10:30"), train("08:12"), train("08:15", isCancelled=True),
+                    train("08:16", display="CANCELLED"), train("08:17", operator="Southern"), train("08:18", passenger=False)]
+        cfg = {"token": "x", "from": "vic", "to": "btn"}
+        with patch.object(sources, "_rtt_access", return_value="a"), \
+                patch.object(sources, "request", return_value=json.dumps({"services": services})) as request:
+            got = sources.realtime_trains({**cfg, "operators": ["thameslink "]})
+            everyone = sources.realtime_trains(cfg)
+        self.assertEqual([(f"{t['at']:%H:%M}", t["status"]) for t in got],
+                         [("08:10", "on_time"), ("08:12", "on_time"), ("08:15", "cancelled"),
+                          ("08:16", "cancelled"), ("08:20", "delayed")])
+        self.assertEqual(len(everyone), 6)
+        self.assertIn("code=gb-nr%3AVIC&filterTo=gb-nr%3ABTN", request.call_args.args[0])
+        with patch.object(sources, "_rtt_access", return_value="a"), patch.object(sources, "request", return_value=""):
+            self.assertEqual(sources.realtime_trains(cfg), [])  # 204: no trains
+
+    def test_realtime_trains_tokens(self):
+        calls = []
+
+        def request(url, headers):
+            calls.append((url.split("/")[-1].split("?")[0], headers["Authorization"]))
+            if "access" in url:
+                if "long" in headers["Authorization"]:
+                    raise urllib.error.HTTPError(url, 401, "", {}, None)
+                return '{"token": "short", "validUntil": "2099-01-01T00:00:00Z"}'
+            return "{}"
+        with patch.object(sources, "request", request), patch.dict(sources._access, clear=True):
+            for token in ("refresh", "refresh", "long", "long"):
+                sources.rtt_services({"token": token, "from": "VIC", "to": "BTN"})
+        self.assertEqual(calls, [("get_access_token", "Bearer refresh"), ("location", "Bearer short"),
+                                 ("location", "Bearer short"), ("get_access_token", "Bearer long"),
+                                 ("location", "Bearer long"), ("location", "Bearer long")])
 
 
 class Ddp(unittest.TestCase):
