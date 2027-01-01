@@ -141,7 +141,7 @@ def bus(d, x, y, now, data, stop=1, label="BUS", heading="", walk=0):
         return text(d, x + 5, y + 28, "NO BUSES", GREY)
 
     def color(m):
-        return DIM if m < walk else AMBER if m < walk + 3 else GREEN
+        return DIM if m < walk else AMBER if m < walk + 3 else GREEN if m < walk + 5 else WHITE
 
     end = text(d, x, y + 20, mins[0], color(mins[0]), scale=3)
     if len(mins) > 1:

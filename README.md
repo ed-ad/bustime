@@ -5,9 +5,9 @@ A Home Assistant integration that turns a 256 × 64 LED matrix running [WLED](ht
 Built for four Apollo M-1 panels in a row.
 
 ```
-National Rail sensor ─┐
-TfL ──────────────────┼─> Home Assistant (bustime) ── DDP, UDP 4048 ──> WLED on the M-1
-Open-Meteo ───────────┘
+Realtime Trains ─┐
+TfL ─────────────┼─> Home Assistant (bustime) ── DDP, UDP 4048 ──> WLED on the M-1
+Open-Meteo ──────┘
 ```
 
 **Morning:** weather, buses in one direction, trains and line statuses
@@ -33,7 +33,7 @@ These pictures use sample data.
 | Clothes | Coat, jumper or T-shirt by "feels like" temperature for the next 11 hours, plus a hat (below 3°), umbrella, sun protection (UV 3+) or wind (gusts of 40 mph+) |
 | Day ahead | High, low, rain and clothes for 07:00 to 19:00. Shows tomorrow in the evening, and today after midnight |
 | Hot water | A drop above the temperature in °C. Red: above 58. Orange: 50 to 58. Blue: below 50 |
-| Buses | Large: minutes to the next bus. Green: time to catch it. Amber: hurry. Dim: too late. Small grey: the bus after that |
+| Buses | Large: minutes to the next bus. Dim: too late. Amber: hurry. Green: time to go. White: a longer wait. With a 1-minute walk, green is 4 to 5 minutes and white is 6 or more. Small grey: the bus after that |
 | Trains | Departure time and minutes. Amber: delayed. Red X: cancelled |
 | Line statuses | Tick: good service. Amber `!` or red `X`: a problem, named below. Blue `I`: a notice, such as planned works |
 
@@ -56,7 +56,8 @@ Home Assistant must be able to reach the panel on TCP 80 and UDP 4048. In WLED, 
 ### What the form asks for
 
 - **Bus stop IDs:** TfL's ID for one side of the road. Open `https://api.tfl.gov.uk/Line/ROUTE/StopPoints` with your route, find your stop by `commonName` and direction, and copy its `naptanId`. Add the stop across the road as the second stop for day mode.
-- **Train sensor:** from [homeassistant_nationalrail](https://github.com/jfparis/homeassistant_nationalrail).
+- **Realtime Trains token:** sign in at the [Realtime Trains API portal](https://api-portal.rtt.io/) and request one. It is free for personal, non-commercial use. Enter it with both station codes to show trains.
+- **Only trains run by:** the train company's name, such as `Southern`. Leave it empty to show every company.
 - **Line statuses:** Tube lines, the Elizabeth line and Thameslink, from TfL.
 - **Hot water sensor:** any sensor in °C.
 - **Light sensor:** any numeric sensor. It sets the brightness; see [Brightness](#brightness).
@@ -137,8 +138,9 @@ Times can be ISO 8601, Unix timestamps or `HH:MM`.
 
 ### Trains
 
-- The sensor doesn't say which company runs a train, so the list can mix operators. **Only trains ending at** limits it to chosen final destinations.
-- The sensor refreshes every 10 minutes, or every minute when the next train is within 7 minutes. A new delay can take up to 10 minutes to appear at quiet times.
+- Times update every two minutes. That uses about 720 of the 1,000 requests a day the free API allows, plus a few to renew access, so don't share the token with another app.
+- Late trains stay listed until they leave, for up to an hour after their scheduled time.
+- Cancellations are for your departure station. If a train runs but will skip your destination, it may still be listed.
 
 ## If something fails
 

@@ -30,15 +30,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """1.2 changed the default times. Rules are saved at setup, so update any left unedited."""
-    if entry.version == 1 and entry.minor_version < 2:
+    """1.2 changed the default times, which are saved at setup. 1.3 replaced the train sensor."""
+    if entry.version == 1 and entry.minor_version < 3:
         night, morning, _ = RULES
-        options = dict(entry.options)
-        if "rules" in options:
+        options = {k: v for k, v in entry.options.items() if k not in ("train_sensor", "train_terminus")}
+        if "rules" in options and entry.minor_version < 2:
             options["rules"] = [night if r == {**night, "from": "21:30"}
                                 else morning if r == {**morning, "to": "09:15"} else r
                                 for r in options["rules"]]
-        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=3)
     return entry.version == 1
 
 

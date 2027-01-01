@@ -36,6 +36,8 @@ RULES = [
 # Brightness for each light level, and the light sensor readings that separate them.
 LEVELS = {"min": 10, "medium": 90, "full": 255, "dark_below": 10, "bright_above": 20}
 
+TRAIN_KEYS = ("rtt_token", "train_from", "train_to")  # trains need all three
+
 
 def build(options, latitude, longitude):
     """Turn the form's answers into feeds, and pass walking times and labels to the widgets."""
@@ -48,9 +50,10 @@ def build(options, latitude, longitude):
                                       "stop": options[f"bus_stop_{stop}"], "line": options["bus_line"]}
             settings["bus", stop] = {"label": options["bus_line"], "walk": int(options.get("bus_walk", 0)),
                                      "heading": options.get(f"bus_heading_{stop}", "")}
-    if options.get("train_sensor"):
-        feeds["trains"] = {"source": "national_rail", "entity": options["train_sensor"],
-                           "terminus": options.get("train_terminus")}
+    if all(options.get(k) for k in TRAIN_KEYS):
+        feeds["trains"] = {"source": "realtime_trains", "every": 120, "token": options["rtt_token"],
+                           "from": options["train_from"], "to": options["train_to"],
+                           "operators": options.get("train_operators")}
         settings["trains", None] = {"label": options.get("train_label", ""),
                                     "walk": int(options.get("train_walk", 0))}
     if options.get("status_lines"):
