@@ -32,11 +32,14 @@ These pictures use sample data.
 | Rain bars | One bar per hour for 12 hours. Height is the chance of rain; bright blue means 0.2 mm or more. White ticks mark 00:00, 06:00, 12:00 and 18:00 |
 | Clothes | Coat, jumper or T-shirt by "feels like" temperature for the next 11 hours, plus a hat (below 3°), umbrella, sun protection (UV 3+) or wind (gusts of 40 mph+) |
 | Day ahead | High, low, rain and clothes for 07:00 to 19:00. Shows tomorrow in the evening, and today after midnight |
+| Hot water | A drop above the temperature in °C. Red: above 58. Orange: 50 to 58. Blue: below 50 |
 | Buses | Large: minutes to the next bus. Green: time to catch it. Amber: hurry. Dim: too late. Small grey: the bus after that |
 | Trains | Departure time and minutes. Amber: delayed. Red X: cancelled |
 | Line statuses | Tick: good service. Amber `!` or red `X`: a problem, named below. Blue `I`: a notice, such as planned works |
 
-`--` means there is no recent data.
+The clock's colon blinks every second while the display is live. `--` means there is no recent data.
+
+Clothes show up to four icons, or three when the hot water is shown.
 
 ## Install
 
@@ -55,6 +58,8 @@ Home Assistant must be able to reach the panel on TCP 80 and UDP 4048. In WLED, 
 - **Bus stop IDs:** TfL's ID for one side of the road. Open `https://api.tfl.gov.uk/Line/ROUTE/StopPoints` with your route, find your stop by `commonName` and direction, and copy its `naptanId`. Add the stop across the road as the second stop for day mode.
 - **Train sensor:** from [homeassistant_nationalrail](https://github.com/jfparis/homeassistant_nationalrail).
 - **Line statuses:** Tube lines, the Elizabeth line and Thameslink, from TfL.
+- **Hot water sensor:** any sensor in °C.
+- **Light sensor:** any numeric sensor. It sets the brightness; see [Brightness](#brightness).
 - **Weather** uses Home Assistant's home location, rounded to about 1 km, and comes from Open-Meteo.
 
 To change anything later, select **Configure** on the integration. Changes apply straight away.
@@ -71,7 +76,7 @@ data: {option: night}
 
 `auto` follows the rules. Edit modes and rules under **Configure > Modes and layout**. They are checked before saving.
 
-A mode has a brightness (0 to 255, where 0 is off) and a list of widgets. Each widget is 64 pixels wide, so `x` values of 0, 64, 128 and 192 line up with the panels. For example, to add a bedtime mode:
+A mode has a brightness (0 to 255, where 0 is off) and a list of widgets. Most widgets are 64 pixels wide, so `x` values of 0, 64, 128 and 192 line up with the panels. For example, to add a bedtime mode:
 
 ```yaml
 bedtime:
@@ -81,7 +86,7 @@ bedtime:
     - {type: weather, x: 64, y: 20}
 ```
 
-The widgets are `clock`, `weather`, `rain`, `clothes`, `bus` (with `stop: 1` or `stop: 2`), `trains`, `status` and `tomorrow`. The last two are 128 pixels wide. Widgets for anything you haven't set up are left blank.
+The widgets are `clock`, `weather`, `rain`, `clothes`, `water`, `bus` (with `stop: 1` or `stop: 2`), `trains`, `status` and `tomorrow`. The last two are 128 pixels wide, and `water` is 16. Widgets for anything you haven't set up are left blank.
 
 The first matching rule wins, and the last must be a plain fallback. Rules can test an entity's state, days and times:
 
@@ -94,6 +99,20 @@ The first matching rule wins, and the last must be a plain fallback. Rules can t
 If anyone in Home Assistant has a tracked device during setup, a rule is included that turns the display off when nobody is home.
 
 To add a widget, write a function in `custom_components/bustime/display/render.py` marked `@widget`.
+
+## Brightness
+
+`select.bustime_brightness` has four options: `auto`, `min`, `medium` and `full`. `auto` follows the light sensor:
+
+| Sensor reading | Level | Brightness |
+|---|---|---|
+| Below 10 | `min` | 10 |
+| 10 to 20 | `medium` | 90 |
+| Above 20 | `full` | 255 |
+
+A new level must last five seconds before it applies. Change the readings and brightness values in **Brightness levels** under **Modes and layout**. They compare with the sensor's own number, whether it reports % or lx.
+
+Without a light sensor reading, `auto` uses the mode's own brightness. A mode with brightness 0 always stays off.
 
 ## Feeds
 
@@ -111,6 +130,7 @@ buses_1:
 | `buses_1`, `buses_2` | `[{"at": time}]` |
 | `trains` | `[{"at": time, "status": "on_time" \| "delayed" \| "cancelled"}]` |
 | `status` | `{"northern": 10, "jubilee": 9}`, using TfL severity numbers |
+| `water`, `light` | A number |
 | `weather` | `now`: `temp`, `code` (WMO), `is_day`. `hours`: list of `at`, `code`, `temp`, `feels`, `rain_chance`, `rain_mm`, `uv`, `gust_mph` |
 
 Times can be ISO 8601, Unix timestamps or `HH:MM`.
@@ -124,7 +144,7 @@ Times can be ISO 8601, Unix timestamps or `HH:MM`.
 
 - **A data source:** that item changes to `--` after five missed updates. Everything else carries on.
 - **Home Assistant stops or restarts:** WLED returns to its own preset after 2.5 seconds. Set a plain preset in WLED if you don't want an effect to appear.
-- **WLED restarts:** the mode's brightness is set again within a minute.
+- **WLED restarts:** the brightness is set again within a minute.
 
 ## Development
 

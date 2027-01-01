@@ -7,8 +7,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "custom_components/bustime"))
 from display import demo, sources
-from display.defaults import AWAY_RULE, RULES, build
-from display.modes import choose, validate
+from display.defaults import AWAY_RULE, LEVELS, RULES, build
+from display.modes import Steady, choose, light_level, validate
 import display.render as render_module
 from display.render import clothing, render
 from display.sources import LONDON, parse_time
@@ -28,12 +28,38 @@ class Modes(unittest.TestCase):
         self.assertEqual(self.mode(NOW.replace(day=3)), "day")  # Sunday
         self.assertEqual(self.mode(NOW.replace(hour=23)), "night")
         self.assertEqual(self.mode(NOW.replace(hour=3)), "night")
+        self.assertEqual(self.mode(NOW.replace(hour=8, minute=59)), "morning")
+        self.assertEqual(self.mode(NOW.replace(hour=9, minute=0)), "day")
+        self.assertEqual(self.mode(NOW.replace(hour=19, minute=59)), "day")
+        self.assertEqual(self.mode(NOW.replace(hour=20, minute=0)), "night")
 
     def test_nobody_home(self):
         self.assertEqual(self.mode(NOW, home="0"), "off")
 
 
+class Brightness(unittest.TestCase):
+    def test_light_levels(self):
+        got = [light_level(v, LEVELS) for v in (None, 0, 9.9, 10, 20, 20.1)]
+        self.assertEqual(got, [None, "min", "min", "medium", "medium", "full"])
+
+    def test_brief_changes_are_ignored(self):
+        steady = Steady(hold=5)
+        seen = [steady.update(v, t) for t, v in enumerate(["min", "full", "min", *["full"] * 7])]
+        self.assertEqual(seen, ["min"] * 8 + ["full"] * 2)
+
+
 class Drawing(unittest.TestCase):
+    def test_colon_blinks(self):
+        lit = [render(CONFIG["modes"]["day"], NOW.replace(second=s), {}).getpixel((31, 16)) != (0, 0, 0)
+               for s in range(4)]
+        self.assertEqual(lit, [True, False, True, False])
+
+    def test_hot_water_colors(self):
+        mode = {"widgets": [{"type": "water"}]}
+        for temp, color in ((58.1, render_module.RED), (58, render_module.AMBER), (50, render_module.AMBER),
+                            (49.9, render_module.BLUE), (None, render_module.DIM)):
+            self.assertEqual(render(mode, NOW, {"water": temp}).getpixel((7, 3)), color)
+
     def test_every_mode_draws_with_and_without_data(self):
         for mode in CONFIG["modes"].values():
             for data in ({}, demo.data(NOW), {"buses_1": [], "buses_2": [], "trains": [], "status": {}}):
@@ -99,6 +125,9 @@ class Data(unittest.TestCase):
             Clock.fixed = datetime(2027, 2, 1, 0, 5, tzinfo=LONDON)
             self.assertEqual(parse_time("23:58"), datetime(2027, 1, 31, 23, 58, tzinfo=LONDON))
 
+    def test_number(self):
+        self.assertEqual([sources.number({}, s, {}) for s in ("57.5", "unknown", "nan")], [57.5, None, None])
+
     def test_national_rail(self):
         def train(minute, expected, arrival=NOW, terminus="Brighton"):
             return {"scheduled": NOW.replace(minute=minute), "expected": expected, "terminus": terminus,
@@ -107,11 +136,11 @@ class Data(unittest.TestCase):
         rows = {"trains": [train(51, NOW.replace(minute=51)), train(52, late), train(53, "Delayed"),
                            train(54, "Cancelled"), train(55, NOW.replace(minute=55), "Cancelled"),
                            train(57, NOW.replace(minute=57), terminus="Caterham")]}
-        got = sources.national_rail({}, rows)
+        got = sources.national_rail({}, "", rows)
         self.assertEqual([(t["at"].minute, t["status"]) for t in got],
                          [(51, "on_time"), (53, "delayed"), (54, "cancelled"), (55, "cancelled"),
                           (56, "delayed"), (57, "on_time")])
-        self.assertEqual(len(sources.national_rail({"terminus": ["Brighton"]}, rows)), 5)
+        self.assertEqual(len(sources.national_rail({"terminus": ["Brighton"]}, "", rows)), 5)
 
 
 class Ddp(unittest.TestCase):

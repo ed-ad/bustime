@@ -1,4 +1,4 @@
-"""Chooses the display mode from Home Assistant states and the clock."""
+"""Chooses the display mode and brightness from Home Assistant states and the clock."""
 from datetime import datetime
 
 from . import demo
@@ -27,7 +27,35 @@ def choose(config, now, states):
     return next(r["mode"] for r in config["rules"] if matches(r, now, states))
 
 
+def light_level(value, levels):
+    if value is None:
+        return None
+    return "min" if value < levels["dark_below"] else "full" if value > levels["bright_above"] else "medium"
+
+
+class Steady:
+    """Passes on a new value once it has lasted a few seconds, so the brightness doesn't flicker."""
+
+    def __init__(self, hold=5):
+        self.hold, self.value, self.since = hold, None, None
+
+    def update(self, new, clock):
+        if new == self.value:
+            self.since = None
+        elif self.since is None and self.value is not None:
+            self.since = clock
+        elif self.value is None or clock - self.since >= self.hold:
+            self.value, self.since = new, None
+        return self.value
+
+
 def validate(config):
+    levels = config["levels"]
+    for name in ("min", "medium", "full"):
+        if not 1 <= levels[name] <= 255:
+            raise ValueError(f"brightness level {name} must be 1 to 255")
+    if not levels["dark_below"] <= levels["bright_above"]:
+        raise ValueError("dark_below must not be higher than bright_above")
     for name, feed in config["feeds"].items():
         if feed["source"] not in {*REMOTE, *ENTITY, "ha_template"}:
             raise ValueError(f"feed {name}: unknown source {feed['source']!r}")
