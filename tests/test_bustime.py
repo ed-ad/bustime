@@ -1,0 +1,130 @@
+import sys
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "custom_components/bustime"))
+from display import demo, sources
+from display.defaults import AWAY_RULE, RULES, build
+from display.modes import choose, validate
+import display.render as render_module
+from display.render import clothing, render
+from display.sources import LONDON, parse_time
+from display.wled import packets
+
+CONFIG = build({**demo.OPTIONS, "rules": [AWAY_RULE, *RULES]}, 51.5, -0.1)
+NOW = datetime(2027, 1, 4, 7, 50, tzinfo=LONDON)  # a Monday
+
+
+class Modes(unittest.TestCase):
+    def mode(self, when, home="1"):
+        return choose(CONFIG, when, {"zone.home": home})
+
+    def test_schedule(self):
+        validate(CONFIG)
+        self.assertEqual(self.mode(NOW), "morning")
+        self.assertEqual(self.mode(NOW.replace(day=3)), "day")  # Sunday
+        self.assertEqual(self.mode(NOW.replace(hour=23)), "night")
+        self.assertEqual(self.mode(NOW.replace(hour=3)), "night")
+
+    def test_nobody_home(self):
+        self.assertEqual(self.mode(NOW, home="0"), "off")
+
+
+class Drawing(unittest.TestCase):
+    def test_every_mode_draws_with_and_without_data(self):
+        for mode in CONFIG["modes"].values():
+            for data in ({}, demo.data(NOW), {"buses_1": [], "buses_2": [], "trains": [], "status": {}}):
+                self.assertEqual(render(mode, NOW, data).size, (256, 64))
+
+    def test_night_forecast_is_for_the_day_ahead(self):
+        for now, day in ((NOW.replace(hour=22), "Tuesday"), (NOW.replace(hour=1), "Monday")):
+            with patch("display.render.text", wraps=render_module.text) as text:
+                render(CONFIG["modes"]["night"], now, demo.data(now))
+            self.assertIn(day, [c.args[3] for c in text.call_args_list])
+
+    def test_clothing(self):
+        def wear(**kw):
+            hour = {"temp": 20, "feels": 20, "rain_chance": 0, "rain_mm": 0, "uv": 0, "gust_mph": 0, **kw}
+            return clothing({"hours": [{"at": NOW + timedelta(hours=1), **hour}]}, NOW)
+        self.assertEqual(wear(), ["tshirt"])
+        self.assertEqual(wear(feels=12), ["jumper"])
+        self.assertEqual(wear(feels=0, rain_chance=80, rain_mm=1), ["coat", "hat", "umbrella"])
+        self.assertEqual(wear(uv=5), ["tshirt", "sun_care"])
+
+
+class Options(unittest.TestCase):
+    def test_form_answers_reach_the_widgets(self):
+        widgets = {w["type"]: w for w in CONFIG["modes"]["morning"]["widgets"]}
+        self.assertEqual((widgets["bus"]["label"], widgets["bus"]["heading"]), ("42", "WEST"))
+        self.assertEqual(widgets["trains"]["walk"], 15)
+
+    def test_only_the_panel_address_is_needed(self):
+        config = build({"host": "x"}, 51.5, -0.1)
+        validate(config)
+        self.assertEqual(list(config["feeds"]), ["weather"])
+        for mode in config["modes"].values():
+            render(mode, NOW, {})
+
+
+    def test_bad_layout_is_rejected(self):
+        for widget in ({"type": "nope"}, {"type": "clock", "colour": "red"}):
+            with self.assertRaises((ValueError, TypeError)):
+                validate(build({"host": "x", "modes": {"day": {"brightness": 9, "widgets": [widget]}},
+                                "rules": [{"mode": "day"}]}, 0, 0))
+
+
+class Data(unittest.TestCase):
+    def test_worst_tube_status_wins(self):
+        body = '[{"id":"northern","lineStatuses":[{"statusSeverity":10},{"statusSeverity":9},{"statusSeverity":6}]}]'
+        with patch.object(sources, "request", return_value=body):
+            self.assertEqual(sources.tfl_status({"lines": ["northern"]}), {"northern": 6})
+
+    def test_notices_do_not_hide_delays(self):
+        body = '[{"id":"thameslink","lineStatuses":[{"statusSeverity":0},{"statusSeverity":9},{"statusSeverity":10}]}]'
+        with patch.object(sources, "request", return_value=body):
+            self.assertEqual(sources.tfl_status({"lines": ["thameslink"]}), {"thameslink": 9})
+
+    def test_clock_times_pick_nearest_day(self):
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls.fixed
+
+        with patch.object(sources, "datetime", Clock):
+            Clock.fixed = datetime(2027, 1, 31, 23, 50, tzinfo=LONDON)
+            self.assertEqual(parse_time("00:10"), datetime(2027, 2, 1, 0, 10, tzinfo=LONDON))
+            Clock.fixed = datetime(2027, 2, 1, 0, 5, tzinfo=LONDON)
+            self.assertEqual(parse_time("23:58"), datetime(2027, 1, 31, 23, 58, tzinfo=LONDON))
+
+    def test_national_rail(self):
+        def train(minute, expected, arrival=NOW, terminus="Brighton"):
+            return {"scheduled": NOW.replace(minute=minute), "expected": expected, "terminus": terminus,
+                    "destinations": [{"time_at_destination": arrival}]}
+        late = NOW.replace(minute=56)
+        rows = {"trains": [train(51, NOW.replace(minute=51)), train(52, late), train(53, "Delayed"),
+                           train(54, "Cancelled"), train(55, NOW.replace(minute=55), "Cancelled"),
+                           train(57, NOW.replace(minute=57), terminus="Caterham")]}
+        got = sources.national_rail({}, rows)
+        self.assertEqual([(t["at"].minute, t["status"]) for t in got],
+                         [(51, "on_time"), (53, "delayed"), (54, "cancelled"), (55, "cancelled"),
+                          (56, "delayed"), (57, "on_time")])
+        self.assertEqual(len(sources.national_rail({"terminus": ["Brighton"]}, rows)), 5)
+
+
+class Ddp(unittest.TestCase):
+    def test_frame_is_rebuilt_from_packets(self):
+        rgb = render(CONFIG["modes"]["morning"], NOW, demo.data(NOW)).tobytes()
+        sent, out = list(packets(rgb)), bytearray(len(rgb))
+        for p in sent:
+            at, size = int.from_bytes(p[4:8], "big"), int.from_bytes(p[8:10], "big")
+            self.assertEqual(len(p) - 10, size)
+            out[at:at + size] = p[10:]
+        self.assertEqual(bytes(out), rgb)
+        self.assertEqual([p[0] & 1 for p in sent], [0] * (len(sent) - 1) + [1])
+
+
+if __name__ == "__main__":
+    unittest.main()

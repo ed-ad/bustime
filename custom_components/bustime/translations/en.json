@@ -1,0 +1,110 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up the display",
+        "data": {
+          "host": "Panel address",
+          "bus_line": "Bus route",
+          "bus_stop_1": "First bus stop ID",
+          "bus_heading_1": "First stop direction",
+          "bus_stop_2": "Second bus stop ID",
+          "bus_heading_2": "Second stop direction",
+          "bus_walk": "Walk to the bus stop",
+          "train_sensor": "Train sensor",
+          "train_label": "Train heading",
+          "train_walk": "Walk to the station",
+          "train_terminus": "Only trains ending at",
+          "status_lines": "Line statuses"
+        },
+        "data_description": {
+          "host": "IP address or hostname of the panel running WLED.",
+          "bus_line": "For example 42.",
+          "bus_stop_1": "TfL's ID for one side of the road, such as 490008660N. Leave empty for no buses.",
+          "bus_heading_1": "Up to 4 letters shown beside the route, such as WEST.",
+          "bus_stop_2": "Optional. Shown in day mode, for example the other side of the road.",
+          "bus_heading_2": "Such as EAST.",
+          "bus_walk": "Sets the colors: dim if it is too late to catch, amber if you need to hurry.",
+          "train_sensor": "A sensor from the National Rail integration. Leave empty for no trains.",
+          "train_label": "Up to 10 characters, shown above the trains.",
+          "train_walk": "Trains leaving sooner than this are hidden.",
+          "train_terminus": "Optional. Final destinations to show; leave empty for all.",
+          "status_lines": "Up to three fit."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach WLED at this address.",
+      "wrong_size": "WLED is not set to 256 x 64. Check 2D Configuration in WLED.",
+      "unknown_stop": "TfL did not recognise this stop, or could not be reached.",
+      "not_at_stop": "This route does not serve that stop.",
+      "line_needed": "Enter the bus route for these stops."
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "menu_options": {
+          "settings": "Panel, buses and trains",
+          "layout": "Modes and layout"
+        }
+      },
+      "settings": {
+        "title": "Panel, buses and trains",
+        "data": {
+          "host": "Panel address",
+          "bus_line": "Bus route",
+          "bus_stop_1": "First bus stop ID",
+          "bus_heading_1": "First stop direction",
+          "bus_stop_2": "Second bus stop ID",
+          "bus_heading_2": "Second stop direction",
+          "bus_walk": "Walk to the bus stop",
+          "train_sensor": "Train sensor",
+          "train_label": "Train heading",
+          "train_walk": "Walk to the station",
+          "train_terminus": "Only trains ending at",
+          "status_lines": "Line statuses"
+        },
+        "data_description": {
+          "host": "IP address or hostname of the panel running WLED.",
+          "bus_line": "For example 42.",
+          "bus_stop_1": "TfL's ID for one side of the road, such as 490008660N. Leave empty for no buses.",
+          "bus_heading_1": "Up to 4 letters shown beside the route, such as WEST.",
+          "bus_stop_2": "Optional. Shown in day mode, for example the other side of the road.",
+          "bus_heading_2": "Such as EAST.",
+          "bus_walk": "Sets the colors: dim if it is too late to catch, amber if you need to hurry.",
+          "train_sensor": "A sensor from the National Rail integration. Leave empty for no trains.",
+          "train_label": "Up to 10 characters, shown above the trains.",
+          "train_walk": "Trains leaving sooner than this are hidden.",
+          "train_terminus": "Optional. Final destinations to show; leave empty for all.",
+          "status_lines": "Up to three fit."
+        }
+      },
+      "layout": {
+        "title": "Modes and layout",
+        "description": "{problem}",
+        "data": {
+          "modes": "Modes",
+          "rules": "Automatic rules",
+          "feeds": "Extra data feeds"
+        },
+        "data_description": {
+          "modes": "Brightness is 0 to 255, and 0 turns the display off.",
+          "rules": "The first match wins. The last rule is the fallback.",
+          "feeds": "Optional. Replaces a built-in feed; see the documentation."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach WLED at this address.",
+      "wrong_size": "WLED is not set to 256 x 64. Check 2D Configuration in WLED.",
+      "unknown_stop": "TfL did not recognise this stop, or could not be reached.",
+      "not_at_stop": "This route does not serve that stop.",
+      "invalid_layout": "There is a problem with the layout, described above.",
+      "line_needed": "Enter the bus route for these stops."
+    }
+  }
+}
