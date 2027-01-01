@@ -10,6 +10,7 @@ from .icons import icon, weather_icon
 SIZE = (256, 64)
 WHITE, GREY, DIM = (255, 255, 255), (130, 140, 155), (60, 65, 75)
 GREEN, AMBER, RED, BLUE = (0, 210, 70), (255, 140, 0), (255, 30, 20), (40, 120, 255)
+SNOW_CODES = (71, 73, 75, 77, 85, 86)
 WIDGETS = {}
 
 
@@ -59,7 +60,7 @@ def upcoming(w, now, hours):
 
 @widget
 def rain(d, x, y, now, data, hours=12):
-    """Hourly bars: height is chance of rain, brightness is how heavy."""
+    """Hourly bars: height is the chance of rain (blue) or snow (grey), brightness is how heavy."""
     d.line((x + 1, y + 14, x + 62, y + 14), fill=DIM)
     if not data.get("weather"):
         return
@@ -67,7 +68,8 @@ def rain(d, x, y, now, data, hours=12):
     for i, h in enumerate(upcoming(data["weather"], now, hours)):
         left = x + 1 + i * step
         height = round(h["rain_chance"] / 100 * 13)
-        color = BLUE if h["rain_mm"] >= 0.2 else (15, 45, 100)
+        light, heavy = ((60, 60, 60), (190, 190, 190)) if h["code"] in SNOW_CODES else ((15, 45, 100), BLUE)
+        color = heavy if h["rain_mm"] >= 0.2 else light
         if height:
             d.rectangle((left, y + 14 - height, left + step - 2, y + 13), fill=color)
         if h["at"].hour % 6 == 0:

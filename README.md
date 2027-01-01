@@ -29,7 +29,7 @@ These pictures use sample data.
 | Item | How to read it |
 |---|---|
 | Weather | Conditions now, temperature, and today's high (amber) and low (blue) |
-| Rain bars | One bar per hour for 12 hours. Height is the chance of rain; bright blue means 0.2 mm or more. White ticks mark 00:00, 06:00, 12:00 and 18:00 |
+| Rain and snow bars | One bar per hour for 12 hours. Height is the chance of rain or snow, from 0 to 100%. Blue: rain. Grey: snow. Bright bars mean 0.2 mm or more, with snow measured as melted water. White ticks mark 00:00, 06:00, 12:00 and 18:00 |
 | Clothes | Coat, jumper or T-shirt by "feels like" temperature for the next 11 hours, plus a hat (below 3°), umbrella, sun protection (UV 3+) or wind (gusts of 40 mph+) |
 | Day ahead | High, low, rain and clothes for 07:00 to 19:00. Shows tomorrow in the evening, and today after midnight |
 | Hot water | A drop above the temperature in °C. Red: above 58. Orange: 50 to 58. Blue: below 50 |
@@ -107,7 +107,7 @@ To add a widget, write a function in `custom_components/bustime/display/render.p
 
 | Sensor reading | Level | Brightness |
 |---|---|---|
-| Below 10 | `min` | 10 |
+| Below 10 | `min` | 1, the lowest WLED supports |
 | 10 to 20 | `medium` | 90 |
 | Above 20 | `full` | 255 |
 

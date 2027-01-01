@@ -56,6 +56,13 @@ class Drawing(unittest.TestCase):
                for s in range(4)]
         self.assertEqual(lit, [True, False, True, False])
 
+    def test_snow_bars_are_grey(self):
+        def bar(code, mm):
+            hour = {"at": NOW.replace(minute=0), "code": code, "rain_mm": mm, "rain_chance": 100}
+            return render({"widgets": [{"type": "rain"}]}, NOW, {"weather": {"hours": [hour]}}).getpixel((1, 5))
+        self.assertEqual([bar(61, 1), bar(61, 0), bar(73, 1), bar(73, 0)],
+                         [render_module.BLUE, (15, 45, 100), (190, 190, 190), (60, 60, 60)])
+
     def test_bus_colors(self):
         mode = {"widgets": [{"type": "bus", "walk": 1}]}
         names = {getattr(render_module, n): n for n in ("DIM", "AMBER", "GREEN", "WHITE")}
