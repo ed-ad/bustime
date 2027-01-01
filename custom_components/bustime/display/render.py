@@ -151,14 +151,16 @@ def bus(d, x, y, now, data, stop=1, label="BUS", heading="", walk=0):
 
 @widget
 def trains(d, x, y, now, data, label="TRAINS", walk=0, rows=3):
-    text(d, x + 1, y + 1, label, GREY)
+    icon(d, x, y + 2, "train")
+    small = width(label) > 48  # too long to fit beside the icon
+    text(d, x + 16, y + (5 if small else 4), label, WHITE, small=small)
     if data.get("trains") is None:
-        return text(d, x + 1, y + 11, "--", DIM)
+        return text(d, x + 1, y + 16, "--", DIM)
     due = [t for t in data["trains"] if minutes_until(t["at"], now) >= walk]
     if not due:
-        return text(d, x + 1, y + 11, "NONE", GREY)
+        return text(d, x + 1, y + 16, "NONE", GREY)
     for i, t in enumerate(due[:rows]):
-        ty = y + 10 + i * 9
+        ty = y + 16 + i * 9
         status = t.get("status", "on_time")
         color = {"cancelled": RED, "delayed": AMBER}.get(status, WHITE)
         text(d, x + 1, ty, f"{t['at']:%H:%M}", color)
