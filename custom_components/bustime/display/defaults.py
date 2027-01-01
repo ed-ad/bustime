@@ -34,7 +34,7 @@ RULES = [
     {"mode": "day"},
 ]
 # Brightness for each light level, and the light sensor readings that separate them.
-LEVELS = {"min": 10, "medium": 90, "full": 255, "dark_below": 10, "bright_above": 20}
+LEVELS = {"min": 1, "medium": 90, "full": 255, "dark_below": 10, "bright_above": 20}
 
 TRAIN_KEYS = ("rtt_token", "train_from", "train_to")  # trains need all three
 
