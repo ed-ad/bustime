@@ -10,7 +10,7 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "custom_components/bustime"))
 from display import demo, sources
 from display.defaults import AWAY_RULE, LEVELS, RULES, build
-from display.modes import Steady, choose, light_level, validate
+from display.modes import Steady, auto_level, choose, room_light, validate
 import display.render as render_module
 from display.render import clothing, render
 from display.sources import LONDON, parse_time
@@ -40,14 +40,23 @@ class Modes(unittest.TestCase):
 
 
 class Brightness(unittest.TestCase):
-    def test_light_levels(self):
-        got = [light_level(v, LEVELS) for v in (None, 0, 9.9, 10, 20, 20.1)]
-        self.assertEqual(got, [None, "min", "min", "medium", "medium", "full"])
+    def test_room_light_only_changes_past_a_threshold(self):
+        for previous, between in ((None, "low"), ("low", "low"), ("high", "high")):
+            got = [room_light(v, LEVELS, previous) for v in (None, 0, 9.9, 10, 20, 20.1)]
+            self.assertEqual(got, [None, "low", "low", between, between, "high"])
+
+    def test_night_is_dimmer_than_other_modes(self):
+        def levels(name, **mode):
+            return [auto_level(name, mode, light) for light in (None, "low", "high")]
+        for name in ("morning", "day"):
+            self.assertEqual(levels(name), [None, "medium", "full"])
+        self.assertEqual(levels("night"), [None, "min", "medium"])
+        self.assertEqual(levels("bedtime", dim=True), [None, "min", "medium"])
 
     def test_brief_changes_are_ignored(self):
         steady = Steady(hold=5)
-        seen = [steady.update(v, t) for t, v in enumerate(["min", "full", "min", *["full"] * 7])]
-        self.assertEqual(seen, ["min"] * 8 + ["full"] * 2)
+        seen = [steady.update(v, t) for t, v in enumerate(["low", "high", "low", *["high"] * 7])]
+        self.assertEqual(seen, ["low"] * 8 + ["high"] * 2)
 
 
 class Drawing(unittest.TestCase):

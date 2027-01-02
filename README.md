@@ -82,6 +82,7 @@ A mode has a brightness (0 to 255, where 0 is off) and a list of widgets. Most w
 ```yaml
 bedtime:
   brightness: 30
+  dim: true  # use night's levels with a light sensor
   widgets:
     - {type: clock, x: 0}
     - {type: weather, x: 64, y: 20}
@@ -103,15 +104,14 @@ To add a widget, write a function in `custom_components/bustime/display/render.p
 
 ## Brightness
 
-`select.bustime_brightness` has four options: `auto`, `min`, `medium` and `full`. `auto` follows the light sensor:
+`select.bustime_brightness` has four options: `auto`, `min`, `medium` and `full`. `min` is 1 (the lowest WLED supports), `medium` is 90 and `full` is 255. `auto` follows the light sensor and the mode:
 
-| Sensor reading | Level | Brightness |
+| Mode | Dark room (below 10) | Bright room (above 20) |
 |---|---|---|
-| Below 10 | `min` | 1, the lowest WLED supports |
-| 10 to 20 | `medium` | 90 |
-| Above 20 | `full` | 255 |
+| `night`, and modes with `dim: true` | `min` | `medium` |
+| All others | `medium` | `full` |
 
-A new level must last five seconds before it applies. Change the readings and brightness values in **Brightness levels** under **Modes and layout**. They compare with the sensor's own number, whether it reports % or lx.
+Between 10 and 20 the level stays as it was, and a change in the light must last five seconds before it applies. Change the readings and brightness values in **Brightness levels** under **Modes and layout**. They compare with the sensor's own number, whether it reports % or lx.
 
 Without a light sensor reading, `auto` uses the mode's own brightness. A mode with brightness 0 always stays off.
 
