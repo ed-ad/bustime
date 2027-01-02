@@ -94,11 +94,25 @@ class Drawing(unittest.TestCase):
         self.assertEqual(render(west, NOW, {}).crop(house).tobytes(), render(east, NOW, {}).crop(house).tobytes())
 
     def test_a_distant_bus_shows_when_it_is_the_only_one(self):
-        def times(*mins):
+        def times(*mins, walk=0):
             with patch("display.render.group_times", wraps=render_module.group_times) as group:
-                render({"widgets": [{"type": "bus"}]}, NOW, {"buses_1": [{"at": NOW + timedelta(minutes=m)} for m in mins]})
+                render({"widgets": [{"type": "bus", "walk": walk}]}, NOW,
+                       {"buses_1": [{"at": NOW + timedelta(minutes=m)} for m in mins]})
             return [m for _, m in group.call_args.args[0]]
         self.assertEqual((times(25, 40), times(8, 25)), ([25], [8]))
+        self.assertEqual(times(2, 24, 30, walk=5), [2, 24])  # 2 is too late, so show the next one too
+        self.assertEqual(times(2, 22, 35, walk=30), [2, 35])
+
+    def test_bunched_buses_at_the_end_stay_apart_and_in_order(self):
+        for home, order in (("left", [18, 19, 20]), ("right", [20, 19, 18])):
+            for joined in (False, True):
+                mode = {"widgets": [{"type": "bus", "home": home, "joined": joined}]}
+                buses = [{"at": NOW + timedelta(minutes=m)} for m in (18, 19, 20)]
+                with patch("display.render.group_times", wraps=render_module.group_times) as group:
+                    render(mode, NOW, {"buses_1": buses})
+                xs = sorted(x for x, _ in group.call_args.args[0])
+                self.assertTrue(all(b - a >= 3 for a, b in zip(xs, xs[1:])), xs)
+                self.assertEqual([m for _, g in render_module.group_times(*group.call_args.args) for m in g], order)
 
     def test_hot_water_colors(self):
         mode = {"widgets": [{"type": "water"}]}

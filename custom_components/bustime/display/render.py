@@ -157,9 +157,10 @@ def group_times(buses, left, right):
         middle = (group[0][0] + group[-1][0]) // 2
         return max(left, min(middle - size(group) // 2, right + 1 - size(group)))
 
+    leftward = bool(buses) and buses[-1][0] < buses[0][0]
     while size(buses) > right + 1 - left:
         buses = buses[:-1]
-    groups = [[b] for b in sorted(buses, key=lambda b: b[0])]
+    groups = [[b] for b in (reversed(buses) if leftward else buses)]
     i = 0
     while i < len(groups) - 1:
         if start(groups[i]) + size(groups[i]) + 6 > start(groups[i + 1]):
@@ -200,19 +201,26 @@ def bus(d, x, y, now, data, stop=1, label="BUS", heading="", walk=0, home="left"
 
     buses = data.get(f"buses_{stop}")
     mins = sorted(m for m in (minutes_until(b["at"], now) for b in buses or []) if m >= 0)
-    # Later buses are off the end of the line, unless there is nothing else to show.
-    mins = [m for m in mins if m <= TIMELINE[-1][0]] or mins[:1]
+    # Later buses are off the end of the line, unless the next one you can catch is among them.
+    shown = [m for m in mins if m <= TIMELINE[-1][0]]
+    if not any(m >= walk for m in shown):
+        shown += [m for m in mins[len(shown):] if m >= walk][:1]
+    mins = shown or mins[:1]
     if buses is None:
         text(d, x + 27, y + 15, "--", DIM)
     elif not mins:
         text(d, x + 8, y + 15, "NO BUSES", GREY)
 
-    placed = []
-    for m in mins:
-        offset = timeline_offset(m, length)
-        if placed:  # keep part of every bus in sight when they bunch up
-            offset = min(length, max(offset, placed[-1][0] + 3))
-        placed.append((offset, m))
+    # Keep part of every bus in sight when they bunch up: push later ones out, then pull back
+    # any that went past the end.
+    offsets = [timeline_offset(m, length) for m in mins]
+    for i in range(1, len(offsets)):
+        offsets[i] = max(offsets[i], offsets[i - 1] + 3)
+    limit = length
+    for i in reversed(range(len(offsets))):
+        offsets[i] = max(0, min(offsets[i], limit))
+        limit = offsets[i] - 3
+    placed = list(zip(offsets, mins))
     for offset, _ in reversed(placed):  # nearest in front, with a dark edge to separate them
         cx = at(zero + offset)
         d.rectangle((cx - 5, line - 8, cx + 5, line - 2), fill=(0, 0, 0))
