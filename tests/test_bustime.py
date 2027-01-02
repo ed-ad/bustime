@@ -68,9 +68,37 @@ class Drawing(unittest.TestCase):
         names = {getattr(render_module, n): n for n in ("DIM", "AMBER", "GREEN", "WHITE")}
         got = []
         for m in (0, 1, 3, 4, 5, 6, 12):
-            img = render(mode, NOW, {"buses_1": [{"at": NOW + timedelta(minutes=m)}]}).crop((0, 20, 64, 41))
+            img = render(mode, NOW, {"buses_1": [{"at": NOW + timedelta(minutes=m)}]}).crop((0, 15, 64, 22))
             got += [names[c] for _, c in img.getcolors() if c != (0, 0, 0)]
         self.assertEqual(got, ["DIM", "AMBER", "AMBER", "GREEN", "GREEN", "WHITE", "WHITE"])
+
+    def test_close_bus_times_are_joined_not_hidden(self):
+        group = render_module.group_times
+        self.assertEqual(group([(10, 1), (40, 8)], 0, 63), [(8, [1]), (38, [8])])
+        self.assertEqual([m for _, m in group([(29, 8), (40, 14)], 0, 63)], [[8, 14]])  # would read as 814
+        self.assertEqual([m for _, m in group([(20, 4), (23, 5), (50, 13)], 0, 63)], [[4, 5], [13]])
+        self.assertEqual([m for _, m in group([(40, 4), (37, 5), (10, 13)], 0, 63)], [[13], [5, 4]])
+
+    def test_bus_times_stay_inside_the_widget(self):
+        for home in ("left", "right"):
+            for joined in (False, True):
+                mode = {"widgets": [{"type": "bus", "x": 64, "home": home, "joined": joined}]}
+                for mins in ([0] * 9, [20] * 9, [0, 4, 5, 13], list(range(21)), [45]):
+                    buses = [{"at": NOW + timedelta(minutes=m)} for m in mins]
+                    left, _, right, _ = render(mode, NOW, {"buses_1": buses}).crop((0, 15, 256, 23)).getbbox()
+                    self.assertTrue(64 <= left and right <= 128, (home, joined, mins))
+
+    def test_both_directions_share_one_home(self):
+        west, east = ({"widgets": [w for w in CONFIG["modes"]["day"]["widgets"] if w.get("stop") == n]} for n in (1, 2))
+        house = (187, 24, 196, 32)
+        self.assertEqual(render(west, NOW, {}).crop(house).tobytes(), render(east, NOW, {}).crop(house).tobytes())
+
+    def test_a_distant_bus_shows_when_it_is_the_only_one(self):
+        def times(*mins):
+            with patch("display.render.group_times", wraps=render_module.group_times) as group:
+                render({"widgets": [{"type": "bus"}]}, NOW, {"buses_1": [{"at": NOW + timedelta(minutes=m)} for m in mins]})
+            return [m for _, m in group.call_args.args[0]]
+        self.assertEqual((times(25, 40), times(8, 25)), ([25], [8]))
 
     def test_hot_water_colors(self):
         mode = {"widgets": [{"type": "water"}]}
