@@ -115,17 +115,23 @@ CCCCCCC...CC..
 ..............""",
     # Transport
     "bus": """
-.RRRRRRRRRRRR.
-RRRRRRRRRRRRRR
-RWWRWWRWWRWWRR
-RWWRWWRWWRWWRR
-RRRRRRRRRRRRRR
-RWWRWWRWWRWWRR
-RWWRWWRWWRWWRR
-RRRRRRRRRRRRYY
-RRRRRRRRRRRRRR
-..GGG....GGG..
-...G......G...""",
+.RRRRRRR.
+RWRWRWRWR
+RRRRRRRRR
+RWRWRWRWR
+RRRRRRRRY
+.RGRRRGR.
+..G...G..""",
+    "home": """
+....W....
+...WWW...
+..WWWWW..
+.WWWWWWW.
+WWWWWWWWW
+.WWWWWWW.
+.WWYYYWW.
+.WWYYYWW.
+.WWYYYWW.""",
     "train": """
 BBBBBBBBBB....
 BBBBBBBBBBBB..
@@ -148,9 +154,9 @@ NN.NN..
 }
 
 
-def icon(d, x, y, name):
+def icon(d, x, y, name, flip=False):
     for j, row in enumerate(ICONS[name].strip().split("\n")):
-        for i, c in enumerate(row):
+        for i, c in enumerate(reversed(row) if flip else row):
             if c != ".":
                 d.point((x + i, y + j), fill=PALETTE[c])
 

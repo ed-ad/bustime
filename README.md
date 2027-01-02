@@ -14,7 +14,7 @@ Open-Meteo ──────┘
 
 ![Morning mode](images/morning.png)
 
-**Day:** buses in both directions instead of trains
+**Day:** buses in both directions, meeting at home, instead of trains
 
 ![Day mode](images/day.png)
 
@@ -33,7 +33,7 @@ These pictures use sample data.
 | Clothes | Coat, jumper or T-shirt by "feels like" temperature for the next 11 hours, plus a hat (below 3°), umbrella, sun protection (UV 3+) or wind (gusts of 40 mph+) |
 | Day ahead | High, low, rain and clothes for 07:00 to 19:00. Shows tomorrow in the evening, and today after midnight |
 | Hot water | A drop above the temperature in °C. Red: above 58. Orange: 50 to 58. Blue: below 50 |
-| Buses | Large: minutes to the next bus. Dim: too late. Amber: hurry. Green: time to go. White: a longer wait. With a 1-minute walk, green is 4 to 5 minutes and white is 6 or more. Small grey: the bus after that |
+| Buses | Each bus on a line leading to your home, with its minutes above. Marks show 1, 2, 5 and 10 minutes, and the line ends at 20. If you can't catch any bus on the line, the next one you can catch waits at its end. Near minutes get more room. Times too close to fit separately share a list, such as `4,5`. Dim: too late. Amber: hurry. Green: time to go. White: a longer wait. With a 1-minute walk, green is 4 to 5 minutes and white is 6 or more |
 | Trains | Departure time and minutes. Amber: delayed. Red X: cancelled |
 | Line statuses | Tick: good service. Amber `!` or red `X`: a problem, named below. Blue `I`: a notice, such as planned works |
 
@@ -82,12 +82,13 @@ A mode has a brightness (0 to 255, where 0 is off) and a list of widgets. Most w
 ```yaml
 bedtime:
   brightness: 30
+  dim: true  # use night's levels with a light sensor
   widgets:
     - {type: clock, x: 0}
     - {type: weather, x: 64, y: 20}
 ```
 
-The widgets are `clock`, `weather`, `rain`, `clothes`, `water`, `bus` (with `stop: 1` or `stop: 2`), `trains`, `status` and `tomorrow`. The last two are 128 pixels wide, and `water` is 16. Widgets for anything you haven't set up are left blank.
+The widgets are `clock`, `weather`, `rain`, `clothes`, `water`, `bus` (with `stop: 1` or `stop: 2`), `trains`, `status` and `tomorrow`. The last two are 128 pixels wide, and `water` is 16. For `bus`, `home: left` or `home: right` sets which end the house is at, and `joined: true` on two neighbours makes them share one house. Widgets for anything you haven't set up are left blank.
 
 The first matching rule wins, and the last must be a plain fallback. Rules can test an entity's state, days and times:
 
@@ -103,15 +104,14 @@ To add a widget, write a function in `custom_components/bustime/display/render.p
 
 ## Brightness
 
-`select.bustime_brightness` has four options: `auto`, `min`, `medium` and `full`. `auto` follows the light sensor:
+`select.bustime_brightness` has four options: `auto`, `min`, `medium` and `full`. `min` is 1 (the lowest WLED supports), `medium` is 90 and `full` is 255. `auto` follows the light sensor and the mode:
 
-| Sensor reading | Level | Brightness |
+| Mode | Dark room (below 10) | Bright room (above 20) |
 |---|---|---|
-| Below 10 | `min` | 1, the lowest WLED supports |
-| 10 to 20 | `medium` | 90 |
-| Above 20 | `full` | 255 |
+| `night`, and modes with `dim: true` | `min` | `medium` |
+| All others | `medium` | `full` |
 
-A new level must last five seconds before it applies. Change the readings and brightness values in **Brightness levels** under **Modes and layout**. They compare with the sensor's own number, whether it reports % or lx.
+Between 10 and 20 the level stays as it was, and a change in the light must last five seconds before it applies. Change the readings and brightness values in **Brightness levels** under **Modes and layout**. They compare with the sensor's own number, whether it reports % or lx.
 
 Without a light sensor reading, `auto` uses the mode's own brightness. A mode with brightness 0 always stays off.
 
