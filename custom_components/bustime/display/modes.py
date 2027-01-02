@@ -27,10 +27,19 @@ def choose(config, now, states):
     return next(r["mode"] for r in config["rules"] if matches(r, now, states))
 
 
-def light_level(value, levels):
+def room_light(value, levels, previous):
+    """Whether the room is "low" or "high". Readings between the two thresholds change nothing."""
     if value is None:
         return None
-    return "min" if value < levels["dark_below"] else "full" if value > levels["bright_above"] else "medium"
+    if value > levels["bright_above"]:
+        return "high"
+    return "low" if value < levels["dark_below"] else previous or "low"
+
+
+def auto_level(name, mode, light):
+    """Night, and any mode marked dim, runs one brightness level below the others."""
+    dark, bright = ("min", "medium") if mode.get("dim", name == "night") else ("medium", "full")
+    return {"low": dark, "high": bright}.get(light)
 
 
 class Steady:

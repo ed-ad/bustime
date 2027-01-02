@@ -12,7 +12,7 @@ from homeassistant.helpers.template import Template
 
 from .display import sources
 from .display.defaults import RULES, build
-from .display.modes import Steady, choose, light_level
+from .display.modes import Steady, auto_level, choose, room_light
 from .display.render import render
 from .display.wled import Wled
 
@@ -102,12 +102,13 @@ class Display:
                   if "entity" in r and (s := self.hass.states.get(r["entity"]))}
         return choose(self.config, now, states)
 
-    def _brightness(self, mode, data):
-        """The light level sets the brightness, unless the mode is off or there is no reading."""
+    def _brightness(self, name, mode, data):
+        """The room's light and the mode set the brightness, unless the mode is off or there is no reading."""
         levels = self.config["levels"]
-        level = self.light.update(light_level(data.get("light"), levels), time.monotonic())
-        if self.selected["brightness"] != "auto":
-            level = self.selected["brightness"]
+        light = self.light.update(room_light(data.get("light"), levels, self.light.value), time.monotonic())
+        level = self.selected["brightness"]
+        if level == "auto":
+            level = auto_level(name, mode, light)
         return levels[level] if level and mode["brightness"] else mode["brightness"]
 
     async def _draw(self):
@@ -116,10 +117,11 @@ class Display:
         while True:
             try:
                 now = datetime.now(sources.LONDON)
-                mode = self.config["modes"][self._mode(now)]
+                name = self._mode(now)
+                mode = self.config["modes"][name]
                 self.showing = {w["type"] for w in mode["widgets"]} if mode["brightness"] else set()
                 data = self._data()
-                brightness = self._brightness(mode, data)
+                brightness = self._brightness(name, mode, data)
                 if time.monotonic() >= next_check:
                     up = await run(self.wled.uptime)
                     next_check = time.monotonic() + 60
