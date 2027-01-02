@@ -8,8 +8,8 @@ MODES = {
         {"type": "rain", "x": 64, "y": 23},
         {"type": "clothes", "x": 64, "y": 47},
         {"type": "water", "x": 112, "y": 47},
-        {"type": "bus", "x": 128, "stop": 1},
-        {"type": "trains", "x": 192},
+        {"type": "trains", "x": 128},
+        {"type": "bus", "x": 192, "stop": 1},
         {"type": "status", "x": 128, "y": 45}]},
     "day": {"brightness": 90, "widgets": [
         {"type": "clock", "x": 0},
@@ -17,8 +17,8 @@ MODES = {
         {"type": "rain", "x": 64, "y": 23},
         {"type": "clothes", "x": 64, "y": 47},
         {"type": "water", "x": 112, "y": 47},
-        {"type": "bus", "x": 128, "stop": 1},
-        {"type": "bus", "x": 192, "stop": 2},
+        {"type": "bus", "x": 128, "stop": 2, "home": "right", "joined": True},
+        {"type": "bus", "x": 192, "stop": 1, "home": "left", "joined": True},
         {"type": "status", "x": 128, "y": 45}]},
     "night": {"brightness": 10, "widgets": [
         {"type": "clock", "x": 0, "color": [255, 40, 0]},

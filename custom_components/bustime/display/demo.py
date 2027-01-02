@@ -12,7 +12,8 @@ def data(now):
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     m = lambda n: now + timedelta(minutes=n, seconds=20)
     return {
-        "buses_1": [{"at": m(5)}, {"at": m(17)}], "buses_2": [{"at": m(2)}, {"at": m(14)}],
+        "buses_1": [{"at": m(n)} for n in (3, 8, 14)],
+        "buses_2": [{"at": m(n)} for n in (2, 6, 11, 19)],
         "trains": [{"at": m(26), "status": "on_time"}, {"at": m(34), "status": "delayed"},
                    {"at": m(41), "status": "cancelled"}],
         "status": {"northern": 10, "jubilee": 9, "thameslink": 6},

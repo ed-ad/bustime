@@ -130,25 +130,112 @@ def tomorrow(d, x, y, now, data):
     clothes(d, x + 64, y + 32, start, data, hours=12)
 
 
+# Pixels from home for each minute mark. Near minutes get more room, so the scale is not even.
+TIMELINE = ((0, 0), (1, 8), (2, 15), (5, 23), (10, 33), (20, 50))
+
+
+def timeline_offset(minutes, length):
+    minutes = min(minutes, TIMELINE[-1][0])
+    for (m0, p0), (m1, p1) in zip(TIMELINE, TIMELINE[1:]):
+        if minutes <= m1:
+            return round((p0 + (p1 - p0) * (minutes - m0) / (m1 - m0)) * length / TIMELINE[-1][1])
+
+
+COMMA = 4  # width of a comma and the gaps around it
+
+
+def group_times(buses, left, right):
+    """Place times above their buses, joining any too close to read apart into one list.
+
+    Takes (x, minutes) pairs, nearest first. Returns (start x, [minutes from left to right]) pairs.
+    If even a joined list is too wide, the furthest times are left out.
+    """
+    def size(group):
+        return sum(width(m) for _, m in group) + COMMA * (len(group) - 1)
+
+    def start(group):
+        middle = (group[0][0] + group[-1][0]) // 2
+        return max(left, min(middle - size(group) // 2, right + 1 - size(group)))
+
+    leftward = bool(buses) and buses[-1][0] < buses[0][0]
+    while size(buses) > right + 1 - left:
+        buses = buses[:-1]
+    groups = [[b] for b in (reversed(buses) if leftward else buses)]
+    i = 0
+    while i < len(groups) - 1:
+        if start(groups[i]) + size(groups[i]) + 6 > start(groups[i + 1]):
+            groups[i:i + 2] = [groups[i] + groups[i + 1]]
+            i = max(0, i - 1)  # the wider group may now be too close to the one before
+        else:
+            i += 1
+    return [(start(g), [m for _, m in g]) for g in groups]
+
+
 @widget
-def bus(d, x, y, now, data, stop=1, label="BUS", heading="", walk=0):
-    icon(d, x, y + 2, "bus")
-    end = text(d, x + 16, y + 4, label, WHITE)
-    text(d, end + 2, y + 4, heading, GREY)
-    buses = data.get(f"buses_{stop}")
-    if buses is None:
-        return text(d, x + 20, y + 24, "--", DIM, scale=2)
-    mins = [m for m in (minutes_until(b["at"], now) for b in buses) if m >= 0]
-    if not mins:
-        return text(d, x + 5, y + 28, "NO BUSES", GREY)
+def bus(d, x, y, now, data, stop=1, label="BUS", heading="", walk=0, home="left", joined=False):
+    """Buses on a line, by minutes from home. home is the end the house is at.
+
+    joined puts the house across the edge of the widget, so two widgets side by side share it.
+    """
+    if home not in ("left", "right"):
+        raise ValueError("home must be left or right")
+    edge, way = (x, 1) if home == "left" else (x + (62 if joined else 63), -1)
+    house, zero, length = (-1, 8, 50) if joined else (5, 14, 45)
+    line = y + 32
+
+    def at(offset):
+        return edge + way * offset
 
     def color(m):
         return DIM if m < walk else AMBER if m < walk + 3 else GREEN if m < walk + 5 else WHITE
 
-    end = text(d, x, y + 20, mins[0], color(mins[0]), scale=3)
-    if len(mins) > 1:
-        s = str(mins[1])
-        text(d, max(end + 1, x + 59 - width(s, scale=2)), y + 27, s, GREY, scale=2)
+    left = x + 1 if home == "right" else max(x, x + 63 - width(f"{label} {heading}".strip()))
+    end = text(d, left, y + 2, label, WHITE)
+    text(d, end + 5, y + 2, heading, GREY)
+
+    d.line((at(house), line, at(zero + length + 4), line), fill=DIM)
+    for m in (1, 2, 5, 10):
+        tick = at(zero + timeline_offset(m, length))
+        d.line((tick, line, tick, line + 2), fill=GREY)
+        text(d, tick - width(m, small=True) // 2, line + 4, m, GREY, small=True)
+
+    buses = data.get(f"buses_{stop}")
+    mins = sorted(m for m in (minutes_until(b["at"], now) for b in buses or []) if m >= 0)
+    # Later buses are off the end of the line, unless the next one you can catch is among them.
+    shown = [m for m in mins if m <= TIMELINE[-1][0]]
+    if not any(m >= walk for m in shown):
+        shown += [m for m in mins[len(shown):] if m >= walk][:1]
+    mins = shown or mins[:1]
+    if buses is None:
+        text(d, x + 27, y + 15, "--", DIM)
+    elif not mins:
+        text(d, x + 8, y + 15, "NO BUSES", GREY)
+
+    # Keep part of every bus in sight when they bunch up: push later ones out, then pull back
+    # any that went past the end.
+    offsets = [timeline_offset(m, length) for m in mins]
+    for i in range(1, len(offsets)):
+        offsets[i] = max(offsets[i], offsets[i - 1] + 3)
+    limit = length
+    for i in reversed(range(len(offsets))):
+        offsets[i] = max(0, min(offsets[i], limit))
+        limit = offsets[i] - 3
+    placed = list(zip(offsets, mins))
+    for offset, _ in reversed(placed):  # nearest in front, with a dark edge to separate them
+        cx = at(zero + offset)
+        d.rectangle((cx - 5, line - 8, cx + 5, line - 2), fill=(0, 0, 0))
+        icon(d, cx - 4, line - 8, "bus", flip=home == "left")
+    icon(d, at(house) - 4, line - 8, "home")
+
+    near_gap = (2, 0) if home == "left" else (0, 2)
+    spots = [(at(zero + offset), m) for offset, m in placed]
+    for tx, times in group_times(spots, x + near_gap[0], x + 63 - near_gap[1]):
+        for i, m in enumerate(times):
+            if i:
+                d.line((tx + 1, y + 20, tx + 1, y + 21), fill=GREY)
+                d.point((tx, y + 22), fill=GREY)
+                tx += COMMA - 1
+            tx = text(d, tx, y + 15, m, color(m))
 
 
 @widget
